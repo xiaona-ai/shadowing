@@ -1,0 +1,190 @@
+{% extends "base.html" %}
+{% block title %}句子收藏{% endblock %}
+{% block content %}
+<div class="main-content max-w-3xl mx-auto px-4 pt-6">
+	<div class="flex items-center justify-between mb-5">
+		<h1 class="text-xl font-bold"><i class="ri-chat-quote-line text-amber-500"></i> 句子收藏</h1>
+		<a href="/" class="text-sm text-slate-500 hover:text-indigo-500"><i class="ri-arrow-left-line"></i> 返回文章库</a>
+	</div>
+
+	<div class="glass rounded-xl p-3 mb-4">
+		<div class="grid md:grid-cols-3 gap-2">
+			<input id="q" class="input-field rounded-lg px-3 py-2 text-sm md:col-span-2" placeholder="搜索句子/备注/文章标题">
+			<select id="article-filter" class="input-field rounded-lg px-3 py-2 text-sm">
+				<option value="">全部文章</option>
+				{% for a in article_options %}
+				<option value="{{ a.id }}">{{ a.title }}</option>
+				{% endfor %}
+			</select>
+		</div>
+		<div class="mt-2 flex items-center gap-2">
+			<button onclick="loadBookmarks()" class="btn-primary text-white text-xs px-3 py-1.5 rounded-lg">查询</button>
+			<button onclick="resetFilters()" class="text-xs text-slate-500 hover:text-indigo-500">重置</button>
+		</div>
+	</div>
+
+	<div id="bookmark-container" class="space-y-3"></div>
+</div>
+
+<audio id="sentence-audio" preload="none"></audio>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let rows = [];
+const audio = document.getElementById('sentence-audio');
+let stopTimer = null;
+
+function resetFilters() {
+	document.getElementById('q').value = '';
+	document.getElementById('article-filter').value = '';
+	loadBookmarks();
+}
+
+function fmtTime(ms) {
+	const sec = Math.max(0, Math.floor((ms || 0) / 1000));
+	const m = Math.floor(sec / 60);
+	const s = sec % 60;
+	return `${m}:${String(s).padStart(2, '0')}`;
+}
+
+function esc(s) {
+	const d = document.createElement('div');
+	d.textContent = s || '';
+	return d.innerHTML;
+}
+
+function groupRows(items) {
+	const map = new Map();
+	for (const row of items) {
+		if (!map.has(row.article_id)) {
+			map.set(row.article_id, {
+				article_id: row.article_id,
+				article_title: row.article_title,
+				article_source: row.article_source || '',
+				rows: [],
+			});
+		}
+		map.get(row.article_id).rows.push(row);
+	}
+	return Array.from(map.values());
+}
+
+function renderRows() {
+	const container = document.getElementById('bookmark-container');
+	if (!rows.length) {
+		container.innerHTML = `
+			<div class="text-center py-14 text-slate-400 glass rounded-xl">
+				<i class="ri-chat-quote-line text-4xl block mb-2"></i>
+				<p>还没有句子收藏</p>
+				<p class="text-xs mt-1">在练习页点击小心形即可收藏句子</p>
+			</div>
+		`;
+		return;
+	}
+
+	const groups = groupRows(rows);
+	container.innerHTML = groups.map(g => `
+		<div class="glass rounded-xl overflow-hidden">
+			<div class="px-4 py-3 border-b border-slate-200 bg-slate-50">
+				<div class="text-sm font-semibold">${esc(g.article_title)}</div>
+				<div class="text-xs text-slate-500 mt-0.5">${esc(g.article_source || 'Custom')} · ${g.rows.length} 句</div>
+			</div>
+			<div class="divide-y divide-slate-100">
+				${g.rows.map(r => `
+					<div class="px-4 py-3" data-row-id="${r.id}">
+						<div class="text-xs text-slate-400 mb-1">第 ${r.sentence_idx + 1} 句 · ${fmtTime(r.start_ms)} - ${fmtTime(r.end_ms)}</div>
+						<div class="text-sm leading-relaxed text-slate-700">${esc(r.sentence_text || '（句子内容已不可用）')}</div>
+						<textarea id="note-${r.id}" class="input-field rounded-lg px-2 py-1 text-xs w-full mt-2" rows="2" placeholder="备注（可选）" onblur="saveNote(${r.id})">${esc(r.note || '')}</textarea>
+						<div class="mt-2 flex items-center gap-2 flex-wrap">
+							<button onclick="playSentence(${r.id})" class="text-xs px-2 py-1 rounded bg-indigo-50 text-indigo-600 hover:bg-indigo-100">
+								<i class="ri-volume-up-line"></i> 播放句子
+							</button>
+							<a href="/practice/${r.article_id}?sentence=${r.sentence_idx}" class="text-xs px-2 py-1 rounded bg-slate-100 text-slate-600 hover:bg-slate-200">
+								<i class="ri-arrow-right-up-line"></i> 回到原文
+							</a>
+							<button onclick="removeBookmark(${r.id}, ${r.article_id}, ${r.sentence_idx})" class="text-xs px-2 py-1 rounded bg-rose-50 text-rose-600 hover:bg-rose-100">
+								<i class="ri-heart-line"></i> 取消收藏
+							</button>
+						</div>
+					</div>
+				`).join('')}
+			</div>
+		</div>
+	`).join('');
+}
+
+async function loadBookmarks() {
+	const q = document.getElementById('q').value.trim();
+	const articleId = document.getElementById('article-filter').value;
+	const params = new URLSearchParams();
+	if (q) params.set('q', q);
+	if (articleId) params.set('article_id', articleId);
+	const qs = params.toString();
+	const res = await apiCall(`/api/sentences/list${qs ? `?${qs}` : ''}`);
+	if (!res.success) {
+		showToast(res.message || '加载失败');
+		return;
+	}
+	rows = res.rows || [];
+	renderRows();
+}
+
+async function saveNote(bookmarkId) {
+	const textarea = document.getElementById(`note-${bookmarkId}`);
+	if (!textarea) return;
+	const note = textarea.value || '';
+	const res = await apiCall(`/api/sentences/${bookmarkId}/note`, {
+		method: 'POST',
+		body: JSON.stringify({ note }),
+	});
+	if (!res.success) showToast(res.message || '备注保存失败');
+}
+
+async function removeBookmark(bookmarkId, articleId, sentenceIdx) {
+	const res = await apiCall('/api/sentences/bookmark', {
+		method: 'POST',
+		body: JSON.stringify({ article_id: articleId, sentence_idx: sentenceIdx, remove: true }),
+	});
+	if (!res.success) {
+		showToast(res.message || '取消失败');
+		return;
+	}
+	rows = rows.filter(r => r.id !== bookmarkId);
+	renderRows();
+}
+
+function playSentence(bookmarkId) {
+	const row = rows.find(r => r.id === bookmarkId);
+	if (!row || !row.audio_file) {
+		showToast('该句子无可用音频');
+		return;
+	}
+	if (stopTimer) clearTimeout(stopTimer);
+	const startSec = Math.max(0, (row.start_ms || 0) / 1000);
+	const duration = Math.max(300, (row.end_ms || 0) - (row.start_ms || 0) + 120);
+	const targetSrc = `/audio/${row.audio_file}`;
+	const playNow = () => {
+		audio.currentTime = startSec;
+		audio.play().catch(() => showToast('播放失败'));
+		stopTimer = setTimeout(() => audio.pause(), duration);
+	};
+
+	if (audio.getAttribute('src') === targetSrc && audio.readyState >= 1) {
+		playNow();
+		return;
+	}
+
+	audio.src = targetSrc;
+	audio.onloadedmetadata = () => {
+		audio.onloadedmetadata = null;
+		playNow();
+	};
+}
+
+document.getElementById('q').addEventListener('keydown', (e) => {
+	if (e.key === 'Enter') loadBookmarks();
+});
+loadBookmarks();
+</script>
+{% endblock %}

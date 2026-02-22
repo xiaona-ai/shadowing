@@ -1,0 +1,175 @@
+{% extends "base.html" %}
+{% block title %}用户管理{% endblock %}
+{% block content %}
+<div class="main-content max-w-4xl mx-auto px-4 pt-6">
+	<div class="flex items-center justify-between mb-6">
+		<h1 class="text-xl font-bold"><i class="ri-shield-user-line text-indigo-500"></i> 用户管理</h1>
+		<a href="/" class="text-sm text-slate-500 hover:text-indigo-500"><i class="ri-arrow-left-line"></i> 返回文章库</a>
+	</div>
+
+	<div class="glass rounded-xl p-4 mb-5">
+		<h2 class="text-sm font-semibold mb-3">创建用户</h2>
+		<div class="grid md:grid-cols-4 gap-3">
+			<input id="new-username" class="input-field rounded-lg px-3 py-2 text-sm" placeholder="用户名（小写）">
+			<input id="new-password" type="password" class="input-field rounded-lg px-3 py-2 text-sm" placeholder="初始密码（至少8位）">
+			<select id="new-role" class="input-field rounded-lg px-3 py-2 text-sm">
+				<option value="user">user 普通用户</option>
+				<option value="admin">admin 管理员</option>
+			</select>
+			<button onclick="createUser()" class="btn-primary rounded-lg px-3 py-2 text-sm">创建</button>
+		</div>
+	</div>
+
+	<div class="glass rounded-xl overflow-hidden">
+		<div class="px-4 py-3 border-b border-slate-200 text-sm font-semibold">账号列表</div>
+		<div class="overflow-x-auto">
+			<table class="w-full text-sm">
+				<thead class="bg-slate-50 text-slate-500">
+					<tr>
+						<th class="text-left px-3 py-2">ID</th>
+						<th class="text-left px-3 py-2">用户名</th>
+						<th class="text-left px-3 py-2">角色</th>
+						<th class="text-left px-3 py-2">状态</th>
+						<th class="text-left px-3 py-2">文章/生词</th>
+						<th class="text-left px-3 py-2">累计学习</th>
+						<th class="text-left px-3 py-2">操作</th>
+					</tr>
+				</thead>
+				<tbody id="user-rows"></tbody>
+			</table>
+		</div>
+	</div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let users = [];
+let currentUserId = 0;
+
+function secToText(sec){
+	const h = Math.floor(sec / 3600);
+	const m = Math.floor((sec % 3600) / 60);
+	if(h > 0) return `${h}h${String(m).padStart(2,'0')}m`;
+	return `${m}m`;
+}
+
+async function loadUsers() {
+	const res = await apiCall('/api/admin/users');
+	if(!res.success) return;
+	users = res.users || [];
+	currentUserId = res.current_user_id || 0;
+	renderRows();
+}
+
+function renderRows() {
+	const tbody = document.getElementById('user-rows');
+	tbody.innerHTML = users.map(u => `
+		<tr class="border-t border-slate-100">
+			<td class="px-3 py-2">${u.id}</td>
+			<td class="px-3 py-2 font-medium ${u.id===currentUserId?'text-indigo-600':''}">${u.username}${u.id===currentUserId?'（我）':''}</td>
+			<td class="px-3 py-2">
+				<select id="role-${u.id}" class="input-field rounded px-2 py-1 text-xs" ${u.id===currentUserId?'disabled':''}>
+					<option value="user" ${u.role==='user'?'selected':''}>user</option>
+					<option value="admin" ${u.role==='admin'?'selected':''}>admin</option>
+				</select>
+			</td>
+			<td class="px-3 py-2">${u.is_active?'<span class="text-green-600">启用</span>':'<span class="text-red-500">禁用</span>'}</td>
+			<td class="px-3 py-2">${u.article_count} / ${u.word_count}</td>
+			<td class="px-3 py-2">${secToText(u.total_seconds)}</td>
+			<td class="px-3 py-2">
+				<div class="flex items-center gap-2">
+					<a href="/?owner_id=${u.id}" class="text-xs px-2 py-1 rounded bg-blue-50 text-blue-600 hover:bg-blue-100">文章</a>
+					<button onclick="updateRole(${u.id})" class="text-xs px-2 py-1 rounded bg-slate-100 hover:bg-slate-200">改角色</button>
+					<button onclick="toggleStatus(${u.id}, ${u.is_active})" class="text-xs px-2 py-1 rounded ${u.is_active?'bg-rose-50 text-rose-600':'bg-green-50 text-green-600'}" ${u.id===currentUserId?'disabled':''}>${u.is_active?'禁用':'启用'}</button>
+					<button onclick="resetPassword(${u.id})" class="text-xs px-2 py-1 rounded bg-indigo-50 text-indigo-600">重置密码</button>
+					<button onclick="deleteUser(${u.id}, 'transfer_to_admin')" class="text-xs px-2 py-1 rounded bg-amber-50 text-amber-700 hover:bg-amber-100" ${u.id===currentUserId?'disabled':''}>转移删</button>
+					<button onclick="deleteUser(${u.id}, 'cascade_delete')" class="text-xs px-2 py-1 rounded bg-red-50 text-red-600 hover:bg-red-100" ${u.id===currentUserId?'disabled':''}>级联删</button>
+				</div>
+			</td>
+		</tr>
+	`).join('');
+}
+
+async function createUser() {
+	const username = document.getElementById('new-username').value.trim().toLowerCase();
+	const password = document.getElementById('new-password').value;
+	const role = document.getElementById('new-role').value;
+	if(!username || !password) { showToast('请填写用户名和密码'); return; }
+
+	const res = await apiCall('/api/admin/users', {
+		method: 'POST',
+		body: JSON.stringify({ username, password, role }),
+	});
+	if(res.success) {
+		showToast('用户已创建');
+		document.getElementById('new-username').value = '';
+		document.getElementById('new-password').value = '';
+		await loadUsers();
+	} else {
+		showToast(res.message || '创建失败');
+	}
+}
+
+async function updateRole(userId) {
+	const role = document.getElementById(`role-${userId}`).value;
+	const res = await apiCall(`/api/admin/users/${userId}/role`, {
+		method: 'POST',
+		body: JSON.stringify({ role }),
+	});
+	if(res.success) {
+		showToast('角色已更新');
+		await loadUsers();
+	} else {
+		showToast(res.message || '更新失败');
+	}
+}
+
+async function toggleStatus(userId, isActive) {
+	const res = await apiCall(`/api/admin/users/${userId}/status`, {
+		method: 'POST',
+		body: JSON.stringify({ is_active: !isActive }),
+	});
+	if(res.success) {
+		showToast('状态已更新');
+		await loadUsers();
+	} else {
+		showToast(res.message || '更新失败');
+	}
+}
+
+async function resetPassword(userId) {
+	const p = prompt('输入新密码（至少8位）');
+	if(!p) return;
+	const res = await apiCall(`/api/admin/users/${userId}/password`, {
+		method: 'POST',
+		body: JSON.stringify({ new_password: p }),
+	});
+	if(res.success) showToast('密码已重置');
+	else showToast(res.message || '重置失败');
+}
+
+async function deleteUser(userId, mode) {
+	let confirmed = false;
+	if(mode === 'transfer_to_admin') {
+		confirmed = confirm('确认删除该用户？其文章/生词/练习记录将转移给当前管理员。');
+	} else {
+		confirmed = confirm('确认级联删除该用户？其文章、生词、练习记录、句子收藏将永久删除且不可恢复。');
+	}
+	if(!confirmed) return;
+
+	const res = await apiCall(`/api/admin/users/${userId}/delete`, {
+		method: 'POST',
+		body: JSON.stringify({ mode }),
+	});
+	if(res.success) {
+		showToast('用户已删除');
+		await loadUsers();
+	} else {
+		showToast(res.message || '删除失败');
+	}
+}
+
+loadUsers();
+</script>
+{% endblock %}

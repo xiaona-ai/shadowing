@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}学习统计{% endblock %}
+{% block content %}
+<div class="main-content max-w-lg mx-auto px-4 pt-6">
+	<h1 class="text-xl font-bold mb-6"><i class="ri-bar-chart-2-line text-indigo-500"></i> 学习统计</h1>
+
+	<!-- 统计卡片 -->
+	<div class="grid grid-cols-2 gap-3 mb-6">
+		<div class="glass rounded-xl p-4 text-center">
+			<div class="text-2xl font-bold text-indigo-500">
+				{% set h = today_seconds // 3600 %}
+				{% set m = (today_seconds % 3600) // 60 %}
+				{% if h > 0 %}{{ h }}h{{ '%02d' | format(m) }}m{% else %}{{ m }}分钟{% endif %}
+			</div>
+			<div class="text-xs text-slate-400 mt-1">今日学习</div>
+		</div>
+		<div class="glass rounded-xl p-4 text-center">
+			<div class="text-2xl font-bold text-purple-500">
+				{% set th = total_seconds // 3600 %}
+				{% set tm = (total_seconds % 3600) // 60 %}
+				{% if th > 0 %}{{ th }}h{{ '%02d' | format(tm) }}m{% else %}{{ tm }}分钟{% endif %}
+			</div>
+			<div class="text-xs text-slate-400 mt-1">累计学习</div>
+		</div>
+		<div class="glass rounded-xl p-4 text-center">
+			<div class="text-2xl font-bold text-blue-500">{{ practiced_articles }}</div>
+			<div class="text-xs text-slate-400 mt-1">已练文章</div>
+		</div>
+		<div class="glass rounded-xl p-4 text-center">
+			<div class="text-2xl font-bold text-amber-500">{{ mastered_words }} / {{ total_words }}</div>
+			<div class="text-xs text-slate-400 mt-1">已掌握 / 总生词</div>
+		</div>
+	</div>
+
+	<!-- 7 天趋势 -->
+	<div class="glass rounded-xl p-4">
+		<h2 class="text-sm font-medium mb-4">最近 7 天学习趋势</h2>
+		<div class="flex items-end justify-between gap-2" style="height: 120px;">
+			{% for day in days %}
+			<div class="flex-1 flex flex-col items-center justify-end h-full">
+				<div class="w-full rounded-t-md bg-gradient-to-t from-indigo-500 to-purple-400 transition-all" style="height: {{ (day.seconds / max_seconds * 100) | int }}%; min-height: {% if day.seconds > 0 %}4px{% else %}0{% endif %};"></div>
+				<div class="text-xs text-slate-400 mt-2">{{ day.date }}</div>
+				<div class="text-xs text-slate-500">{{ day.seconds // 60 }}m</div>
+			</div>
+			{% endfor %}
+		</div>
+	</div>
+</div>
+{% endblock %}

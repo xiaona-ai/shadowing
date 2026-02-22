@@ -1,0 +1,37 @@
+# Secrets & credentials
+.env
+*.env
+secrets/
+cookies.txt
+*.cookie
+
+# Database
+*.db
+*.sqlite
+*.sqlite3
+
+# Data files (audio, models, dictionaries)
+data/
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+venv/
+.venv/
+
+# OS
+.DS_Store
+*.swp
+*.swo
+
+# Logs
+*.log
+logs/
+
+# IDE
+.idea/
+.vscode/
+
+# UV/pip
+uv.lock

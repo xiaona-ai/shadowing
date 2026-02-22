@@ -1,0 +1,127 @@
+{% extends "base.html" %}
+{% block title %}生词本{% endblock %}
+{% block content %}
+<div class="main-content max-w-lg mx-auto px-4 pt-6">
+	<div class="flex items-center justify-between mb-6">
+		<h1 class="text-xl font-bold"><i class="ri-bookmark-line text-amber-500"></i> 生词本</h1>
+		<div class="flex items-center gap-3">
+			<a href="/sentence-bookmarks" class="text-xs btn-primary px-3 py-1.5 rounded-lg inline-flex items-center gap-1">
+				<i class="ri-chat-quote-line"></i> 句子收藏
+			</a>
+			<a href="/api/words/export?format=csv" class="text-xs btn-primary px-3 py-1.5 rounded-lg inline-flex items-center gap-1">
+				<i class="ri-download-line"></i> 导出
+			</a>
+			<a href="/flashcard" class="text-xs btn-primary px-3 py-1.5 rounded-lg inline-flex items-center gap-1">
+				<i class="ri-flashlight-line"></i> 闪卡
+			</a>
+			<span class="text-sm text-slate-500">
+				{{ words | selectattr('mastered', 'false') | list | length }} 未掌握 / {{ words | length }} 总计
+			</span>
+		</div>
+	</div>
+
+	{% if not words %}
+	<div class="text-center py-20 text-slate-400">
+		<i class="ri-bookmark-line text-5xl mb-4 block"></i>
+		<p>还没有生词</p>
+		<p class="text-xs mt-2">在练习时点击单词即可查询和收藏</p>
+	</div>
+	{% else %}
+	<div class="space-y-2">
+		{% for w in words %}
+		<div class="glass rounded-xl p-4 word-card {{ 'opacity-40' if w.mastered }}" data-id="{{ w.id }}">
+			<div class="flex items-start justify-between">
+				<div class="flex-1 min-w-0">
+					<div class="flex items-center gap-2 mb-1 flex-wrap">
+						<span class="font-bold" style="color: {{ {'noun':'#3b82f6','verb':'#22c55e','adjective':'#f59e0b','adverb':'#a855f7'}.get(w.pos, '#6366f1') }}">{{ w.word }}</span>
+						{% if w.pos %}<span class="text-xs font-medium px-1.5 py-0.5 rounded" style="background: {{ {'noun':'#3b82f620','verb':'#22c55e20','adjective':'#f59e0b20','adverb':'#a855f720'}.get(w.pos, '#64748b20') }}; color: {{ {'noun':'#3b82f6','verb':'#22c55e','adjective':'#f59e0b','adverb':'#a855f7'}.get(w.pos, '#64748b') }}">{{ w.pos }}</span>{% endif %}
+						{% if w.phonetic %}<span class="text-xs text-slate-400">{{ w.phonetic }}</span>{% endif %}
+					</div>
+					{% if w.definition %}
+					<p class="text-xs text-slate-500 leading-relaxed mb-1">{{ w.definition[:200] }}</p>
+					{% endif %}
+					{% if w.context_sentence %}
+					<p class="text-xs text-slate-400 italic mb-1">"{{ w.context_sentence[:120] }}"</p>
+					{% endif %}
+					<div class="flex items-center gap-2 mt-1.5">
+						<button onclick="playWordAudio({{ w.id }}, this)" data-default-label="{{ '原句片段' if w.sentence_clip else '单词发音' }}" class="text-xs text-indigo-500 hover:text-indigo-700 flex items-center gap-1">
+							<i class="ri-volume-up-line"></i> {{ '原句片段' if w.sentence_clip else '单词发音' }}
+						</button>
+					</div>
+				</div>
+				<div class="flex items-center gap-1 ml-2 shrink-0">
+					<button onclick="toggleMaster({{ w.id }}, this)" class="text-lg {{ 'text-green-500' if w.mastered else 'text-slate-300' }}" title="标记已掌握">
+						<i class="ri-check-double-line"></i>
+					</button>
+					<button onclick="deleteWord({{ w.id }}, this)" class="text-lg text-slate-300 hover:text-red-500">
+						<i class="ri-delete-bin-line"></i>
+					</button>
+				</div>
+			</div>
+		</div>
+		{% endfor %}
+	</div>
+	{% endif %}
+</div>
+
+<audio id="clip-player" preload="none"></audio>
+{% endblock %}
+
+{% block scripts %}
+<script>
+	const clipAudio = document.getElementById('clip-player');
+	let activeAudioBtn = null;
+
+	function resetAudioBtn(btn) {
+		if (!btn) return;
+		const label = btn.dataset.defaultLabel || '播放发音';
+		btn.innerHTML = `<i class="ri-volume-up-line"></i> ${label}`;
+	}
+
+	async function playWordAudio(wordId, btn) {
+		if (activeAudioBtn && activeAudioBtn !== btn) resetAudioBtn(activeAudioBtn);
+		activeAudioBtn = btn;
+		btn.innerHTML = '<i class="ri-loader-4-line animate-spin"></i> 加载中...';
+
+		const res = await apiCall(`/api/words/${wordId}/audio`);
+		if (!res.success || !res.audio_url) {
+			resetAudioBtn(btn);
+			showToast(res.message || '发音加载失败');
+			return;
+		}
+
+		btn.dataset.defaultLabel = res.source === 'clip' ? '原句片段' : '单词发音';
+		btn.innerHTML = '<i class="ri-loader-4-line animate-spin"></i> 播放中...';
+
+		clipAudio.src = res.audio_url;
+		try {
+			await clipAudio.play();
+		} catch (e) {
+			resetAudioBtn(btn);
+			showToast('播放失败');
+		}
+	}
+
+	clipAudio.addEventListener('ended', () => resetAudioBtn(activeAudioBtn));
+	clipAudio.addEventListener('error', () => resetAudioBtn(activeAudioBtn));
+
+	async function toggleMaster(id, btn) {
+		const res = await apiCall(`/api/words/${id}/master`, { method: 'POST' });
+		if (res.success) {
+			const card = btn.closest('.word-card');
+			card.classList.toggle('opacity-40', res.mastered);
+			btn.classList.toggle('text-green-500', res.mastered);
+			btn.classList.toggle('text-slate-300', !res.mastered);
+			showToast(res.mastered ? '已标记掌握' : '取消掌握');
+		}
+	}
+
+	async function deleteWord(id, btn) {
+		const res = await apiCall(`/api/words/${id}`, { method: 'DELETE' });
+		if (res.success) {
+			btn.closest('.word-card').remove();
+			showToast('已删除');
+		}
+	}
+</script>
+{% endblock %}

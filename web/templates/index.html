@@ -1,0 +1,265 @@
+{% extends "base.html" %}
+{% block title %}Shadowing — 文章库{% endblock %}
+{% block head %}
+<style>
+	.article-card {
+		transition: transform 0.18s ease, box-shadow 0.18s ease;
+	}
+	.article-card:hover {
+		transform: translateY(-1px);
+		box-shadow: 0 8px 20px rgba(15, 23, 42, 0.08);
+	}
+	.article-title {
+		display: -webkit-box;
+		-webkit-line-clamp: 2;
+		-webkit-box-orient: vertical;
+		overflow: hidden;
+	}
+	.article-meta {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.35rem;
+		align-items: center;
+	}
+	.tag-badge { background: #ecfdf5; color: #047857; border-color: #a7f3d0; }
+	.owner-badge { background: #f1f5f9; color: #475569; border-color: #cbd5e1; }
+	.icon-text {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.25rem;
+		font-size: 0.72rem;
+		color: #64748b;
+	}
+	body.dark .article-card:hover { box-shadow: 0 12px 24px rgba(2, 6, 23, 0.4); }
+	body.dark .tag-badge { background: rgba(16, 185, 129, 0.18); color: #6ee7b7; border-color: rgba(16, 185, 129, 0.4); }
+	body.dark .owner-badge { background: #223247; color: #cbd5e1; border-color: #334155; }
+	body.dark .icon-text { color: #9fb0c8; }
+	@media (max-width: 640px) {
+		.article-card { padding: 0.8rem; }
+		.article-meta { gap: 0.3rem; }
+	}
+</style>
+{% endblock %}
+{% block content %}
+<div class="main-content max-w-lg mx-auto px-4 pt-6">
+	<!-- 顶栏 -->
+	<div class="flex items-center justify-between gap-3 mb-6">
+		<h1 class="text-xl font-bold">
+			<i class="ri-headphone-line text-indigo-500"></i> Shadowing
+		</h1>
+		<div class="text-sm text-slate-500">
+			<i class="ri-bookmark-line text-amber-500"></i> {{ word_count }} 生词
+		</div>
+	</div>
+
+	<div class="glass rounded-xl p-3 mb-4">
+		<form id="filter-form" method="get" class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+			{% if current_user.role == 'admin' %}
+			<div class="sm:col-span-2">
+				<label for="owner-filter" class="block text-xs text-slate-500 mb-1">按用户筛选</label>
+				<select id="owner-filter" name="owner_id" class="input-field rounded-lg px-3 py-2 text-xs w-full">
+					<option value="">全部用户</option>
+					{% for uid, username in owner_options %}
+					<option value="{{ uid }}" {% if selected_owner_id == uid %}selected{% endif %}>{{ username }}（UID {{ uid }}）</option>
+					{% endfor %}
+				</select>
+			</div>
+			{% endif %}
+
+			<div>
+				<label for="source-filter" class="block text-xs text-slate-500 mb-1">来源</label>
+				<select id="source-filter" name="source" class="input-field rounded-lg px-3 py-2 text-xs w-full">
+					<option value="">全部来源</option>
+					{% for source_name in sources %}
+					<option value="{{ source_name }}" {% if selected_source == source_name %}selected{% endif %}>{{ source_name }}</option>
+					{% endfor %}
+				</select>
+			</div>
+
+			<div>
+				<label for="difficulty-filter" class="block text-xs text-slate-500 mb-1">难度</label>
+				<select id="difficulty-filter" name="difficulty" class="input-field rounded-lg px-3 py-2 text-xs w-full">
+					<option value="">全部难度</option>
+					{% for d in difficulties %}
+					<option value="{{ d }}" {% if selected_difficulty == d %}selected{% endif %}>{{ d }}</option>
+					{% endfor %}
+				</select>
+			</div>
+
+			<div>
+				<label for="tag-filter" class="block text-xs text-slate-500 mb-1">标签</label>
+				<select id="tag-filter" name="tag" class="input-field rounded-lg px-3 py-2 text-xs w-full">
+					<option value="">全部标签</option>
+					{% for value, label in tag_options %}
+					<option value="{{ value }}" {% if selected_tag == value %}selected{% endif %}>{{ label }}</option>
+					{% endfor %}
+				</select>
+			</div>
+
+			<div class="sm:col-span-2">
+				<label for="search-filter" class="block text-xs text-slate-500 mb-1">关键词</label>
+				<input id="search-filter" name="q" value="{{ search_query }}" class="input-field rounded-lg px-3 py-2 text-xs w-full" placeholder="标题/内容/来源">
+			</div>
+
+			<div class="sm:col-span-2 flex items-center gap-2">
+				<button id="btn-filter-submit" type="submit" class="btn-primary text-white px-3 py-1.5 rounded-lg text-xs inline-flex items-center gap-1.5">
+					<i class="ri-filter-3-line"></i><span>应用筛选</span>
+				</button>
+				<a href="/" class="text-xs text-slate-500 hover:text-indigo-500">清空条件</a>
+			</div>
+		</form>
+	</div>
+
+	{% set has_filter = selected_source or selected_difficulty or selected_tag or search_query or selected_owner_id %}
+	{% if not articles %}
+	<!-- 空状态引导 -->
+	<div class="glass state-panel">
+		<div class="state-icon"><i class="ri-search-eye-line"></i></div>
+		{% if has_filter %}
+		<h2 class="text-lg font-medium mb-2">没有匹配的文章</h2>
+		<p class="text-sm text-slate-500 mb-5">试试放宽筛选条件，或切换来源/难度重新查询</p>
+		<a href="/" class="btn-primary text-white px-5 py-2 rounded-lg inline-flex items-center gap-2">
+			<i class="ri-refresh-line"></i> 清空筛选
+		</a>
+		{% else %}
+		<h2 class="text-lg font-medium mb-2">开始你的影子跟读</h2>
+		<p class="text-sm text-slate-500 mb-6 max-w-xs mx-auto">粘贴英文文章或输入网址，自动生成逐句跟读音频</p>
+		<a href="/add" class="btn-primary text-white px-6 py-2.5 rounded-lg inline-flex items-center gap-2 shadow-md">
+			<i class="ri-add-line"></i> 添加第一篇文章
+		</a>
+		<div class="mt-8 text-left max-w-sm mx-auto space-y-3">
+			<div class="flex items-start gap-3 text-sm">
+				<div class="w-6 h-6 rounded-full bg-indigo-100 text-indigo-600 flex items-center justify-center shrink-0 text-xs font-bold">1</div>
+				<span class="text-slate-500">粘贴英文文章或输入文章链接</span>
+			</div>
+			<div class="flex items-start gap-3 text-sm">
+				<div class="w-6 h-6 rounded-full bg-indigo-100 text-indigo-600 flex items-center justify-center shrink-0 text-xs font-bold">2</div>
+				<span class="text-slate-500">自动生成 TTS 音频 + 逐句时间戳</span>
+			</div>
+			<div class="flex items-start gap-3 text-sm">
+				<div class="w-6 h-6 rounded-full bg-indigo-100 text-indigo-600 flex items-center justify-center shrink-0 text-xs font-bold">3</div>
+				<span class="text-slate-500">播放时逐句高亮，点击单词即时查词</span>
+			</div>
+		</div>
+		{% endif %}
+	</div>
+	{% else %}
+	<!-- 文章列表 -->
+	<div id="article-list" class="space-y-3">
+		{% for article in articles %}
+		{% set has_duration = article.duration_ms and article.duration_ms > 0 %}
+		{% set total_sec = ((article.duration_ms or 0) / 1000) | int %}
+		{% set is_short = has_duration and total_sec < 300 %}
+		{% set source_text = article.source_name or '' %}
+		{% set source_lower = source_text | lower %}
+		{% set source_badge_class = 'source-badge-default' %}
+		{% if 'ted' in source_lower %}
+			{% set source_badge_class = 'source-badge-ted' %}
+		{% elif 'bbc' in source_lower %}
+			{% set source_badge_class = 'source-badge-bbc' %}
+		{% elif 'youtube' in source_lower or 'yt' in source_lower %}
+			{% set source_badge_class = 'source-badge-youtube' %}
+		{% elif 'voa' in source_lower %}
+			{% set source_badge_class = 'source-badge-voa' %}
+		{% elif 'npr' in source_lower %}
+			{% set source_badge_class = 'source-badge-npr' %}
+		{% elif 'podcast' in source_lower %}
+			{% set source_badge_class = 'source-badge-podcast' %}
+		{% endif %}
+		{% set diff_badge_class = {
+			'A1': 'difficulty-badge-a1',
+			'A2': 'difficulty-badge-a2',
+			'B1': 'difficulty-badge-b1',
+			'B2': 'difficulty-badge-b2',
+			'C1': 'difficulty-badge-c1',
+			'C2': 'difficulty-badge-c2',
+		}.get(article.difficulty, 'difficulty-badge-default') %}
+		<div class="glass rounded-xl p-4 article-card {% if is_short %}article-card-short{% elif has_duration %}article-card-long{% endif %}" data-id="{{ article.id }}">
+			<div class="flex items-start justify-between">
+				<a href="/practice/{{ article.id }}" class="flex-1 min-w-0">
+					<h3 class="article-title font-medium text-sm leading-snug mb-2">{{ article.title }}</h3>
+					<div class="article-meta text-xs text-slate-500">
+						{% if source_text %}
+						<span class="badge {{ source_badge_class }}">{{ source_text }}</span>
+						{% endif %}
+						{% for article_tag in article.get_tags() %}
+						<span class="badge tag-badge">{{ tag_label_map.get(article_tag, article_tag) }}</span>
+						{% endfor %}
+						{% if current_user.role == 'admin' %}
+						<span class="badge owner-badge">{{ owner_map.get(article.owner_id, '未知用户') }} / UID {{ article.owner_id or '-' }}</span>
+						{% endif %}
+						<span class="icon-text"><i class="ri-file-word-line"></i> {{ article.word_count }}词</span>
+						<span class="badge duration-badge"><i class="ri-time-line"></i> {% if has_duration %}{{ total_sec // 60 }}:{{ '%02d' | format(total_sec % 60) }}{% else %}--:--{% endif %}</span>
+						{% if has_duration %}
+						<span class="badge {{ 'length-badge-short' if is_short else 'length-badge-long' }}">{{ '短篇 <5min' if is_short else '长篇 ≥5min' }}</span>
+						{% endif %}
+						<span class="icon-text"><i class="ri-repeat-line"></i> {{ article.practice_count }}次</span>
+						{% if article.difficulty %}
+						<span class="badge {{ diff_badge_class }}">{{ article.difficulty }}</span>
+						{% endif %}
+					</div>
+				</a>
+				<div class="flex items-center gap-2 ml-2 shrink-0">
+					<button onclick="toggleFav({{ article.id }}, this)" class="text-lg {{ 'text-amber-500' if article.is_favorite else 'text-slate-300' }}">
+						<i class="ri-star-{{ 'fill' if article.is_favorite else 'line' }}"></i>
+					</button>
+					<button onclick="deleteArticle({{ article.id }}, this)" class="text-lg text-slate-300 hover:text-red-500">
+						<i class="ri-delete-bin-line"></i>
+					</button>
+				</div>
+			</div>
+		</div>
+		{% endfor %}
+	</div>
+	{% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+	const filterForm = document.getElementById('filter-form');
+	const filterSubmitBtn = document.getElementById('btn-filter-submit');
+	if (filterForm && filterSubmitBtn) {
+		filterForm.addEventListener('submit', () => {
+			filterSubmitBtn.disabled = true;
+			filterSubmitBtn.innerHTML = '<span class="spinner" style="width:12px;height:12px;border-width:2px;"></span><span>筛选中...</span>';
+		});
+	}
+
+	function renderListEmptyState() {
+		const list = document.getElementById('article-list');
+		if (!list || list.querySelector('.article-card')) return;
+		list.innerHTML = `
+			<div class="glass state-panel">
+				<div class="state-icon"><i class="ri-inbox-archive-line"></i></div>
+				<h2 class="text-base font-medium mb-2">文章已清空</h2>
+				<p class="text-sm text-slate-500">可以去添加页继续导入新内容</p>
+			</div>
+		`;
+	}
+
+	async function toggleFav(id, btn) {
+		const res = await apiCall(`/api/articles/${id}/favorite`, { method: 'POST' });
+		if (res.success) {
+			const icon = btn.querySelector('i');
+			if (res.is_favorite) {
+				btn.classList.replace('text-slate-300', 'text-amber-500');
+				icon.classList.replace('ri-star-line', 'ri-star-fill');
+			} else {
+				btn.classList.replace('text-amber-500', 'text-slate-300');
+				icon.classList.replace('ri-star-fill', 'ri-star-line');
+			}
+		}
+	}
+
+	async function deleteArticle(id, btn) {
+		if (!confirm('确定删除这篇文章？')) return;
+		const res = await apiCall(`/api/articles/${id}`, { method: 'DELETE' });
+		if (res.success) {
+			btn.closest('.article-card').remove();
+			renderListEmptyState();
+			showToast('已删除');
+		}
+	}
+</script>
+{% endblock %}

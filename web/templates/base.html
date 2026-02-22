@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+	<title>{% block title %}Shadowing{% endblock %}</title>
+	<script src="https://cdn.tailwindcss.com"></script>
+	<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/remixicon@4.1.0/fonts/remixicon.css">
+	<style>
+		:root {
+			--bg-page: #f8fafc;
+			--bg-card: #ffffff;
+			--border-main: #e2e8f0;
+			--text-main: #1e293b;
+			--text-soft: #64748b;
+		}
+		body {
+			font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+			background: radial-gradient(circle at 18% -10%, rgba(79, 70, 229, 0.08), transparent 45%), var(--bg-page);
+			color: var(--text-main);
+			transition: background 0.3s, color 0.3s;
+		}
+		.glass {
+			background: var(--bg-card);
+			border: 1px solid var(--border-main);
+			box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+		}
+		.btn-primary { background: linear-gradient(135deg, #4f46e5, #7c3aed); color: #fff; transition: filter 0.2s ease; }
+		.btn-primary:hover { filter: brightness(0.96); }
+		.sentence-active { background: rgba(99, 102, 241, 0.1); border-left: 3px solid #6366f1; }
+		.sentence-done { opacity: 0.4; }
+		.word-clickable { cursor: pointer; transition: all 0.15s; -webkit-tap-highlight-color: rgba(99, 102, 241, 0.15); border-radius: 2px; }
+		.word-clickable:hover, .word-clickable:active { text-decoration: underline; text-decoration-color: #6366f1; text-underline-offset: 3px; }
+		.word-saved { color: #d97706; font-weight: 600; }
+		.bottom-nav {
+			position: fixed;
+			bottom: 0;
+			left: 0;
+			right: 0;
+			z-index: 50;
+			padding-bottom: env(safe-area-inset-bottom);
+			backdrop-filter: blur(6px);
+		}
+		.bottom-nav a { transition: color 0.2s; min-width: 2.75rem; }
+		.bottom-nav a.active { color: #6366f1; }
+		.main-content { padding-bottom: calc(5rem + env(safe-area-inset-bottom)); }
+		::-webkit-scrollbar { width: 4px; }
+		::-webkit-scrollbar-track { background: transparent; }
+		::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 2px; }
+		.spinner { border: 3px solid rgba(99, 102, 241, 0.2); border-top-color: #6366f1; border-radius: 50%; width: 24px; height: 24px; animation: spin 0.6s linear infinite; display: inline-block; }
+		@keyframes spin { to { transform: rotate(360deg); } }
+		.toast { position: fixed; top: 1rem; left: 50%; transform: translateX(-50%); z-index: 100; transition: opacity 0.3s; max-width: calc(100vw - 2rem); }
+		.input-field { background: #f1f5f9; border: 1px solid var(--border-main); color: var(--text-main); }
+		.input-field:focus { border-color: #6366f1; outline: none; box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.12); }
+		.input-field::placeholder { color: #94a3b8; }
+
+		.badge {
+			display: inline-flex;
+			align-items: center;
+			gap: 0.2rem;
+			font-size: 0.68rem;
+			line-height: 1.15;
+			font-weight: 600;
+			padding: 0.25rem 0.45rem;
+			border-radius: 999px;
+			white-space: nowrap;
+			border: 1px solid transparent;
+		}
+		.difficulty-badge-a1 { background: #dcfce7; color: #15803d; border-color: #86efac; }
+		.difficulty-badge-a2 { background: #dbeafe; color: #1d4ed8; border-color: #93c5fd; }
+		.difficulty-badge-b1 { background: #fef9c3; color: #a16207; border-color: #fde047; }
+		.difficulty-badge-b2 { background: #ffedd5; color: #c2410c; border-color: #fdba74; }
+		.difficulty-badge-c1 { background: #fee2e2; color: #b91c1c; border-color: #fca5a5; }
+		.difficulty-badge-c2 { background: #f3e8ff; color: #7e22ce; border-color: #d8b4fe; }
+		.difficulty-badge-default { background: #e2e8f0; color: #475569; border-color: #cbd5e1; }
+		.source-badge-default { background: #e2e8f0; color: #334155; border-color: #cbd5e1; }
+		.source-badge-ted { background: #fee2e2; color: #b91c1c; border-color: #fca5a5; }
+		.source-badge-bbc { background: #dbeafe; color: #1d4ed8; border-color: #93c5fd; }
+		.source-badge-youtube { background: #fee2e2; color: #dc2626; border-color: #fca5a5; }
+		.source-badge-voa { background: #ccfbf1; color: #0f766e; border-color: #5eead4; }
+		.source-badge-npr { background: #e0e7ff; color: #4338ca; border-color: #a5b4fc; }
+		.source-badge-podcast { background: #fae8ff; color: #a21caf; border-color: #f0abfc; }
+		.length-badge-short { background: #dcfce7; color: #166534; border-color: #86efac; }
+		.length-badge-long { background: #e0f2fe; color: #0c4a6e; border-color: #7dd3fc; }
+		.duration-badge { background: #f1f5f9; color: #334155; border-color: #cbd5e1; }
+		.article-card-short { border-left: 3px solid #22c55e; background-image: linear-gradient(90deg, rgba(34, 197, 94, 0.06), transparent 26%); }
+		.article-card-long { border-left: 3px solid #0ea5e9; background-image: linear-gradient(90deg, rgba(14, 165, 233, 0.06), transparent 26%); }
+
+		.state-panel {
+			border-radius: 1rem;
+			padding: 2.25rem 1rem;
+			text-align: center;
+		}
+		.state-icon {
+			width: 3.25rem;
+			height: 3.25rem;
+			margin: 0 auto 0.8rem;
+			border-radius: 999px;
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			background: #eef2ff;
+			color: #4f46e5;
+			font-size: 1.4rem;
+		}
+		.loading-state { color: var(--text-soft); }
+		.loading-skeleton { display: grid; gap: 0.5rem; width: 100%; }
+		.skeleton-line {
+			height: 0.72rem;
+			border-radius: 999px;
+			background: linear-gradient(90deg, #e2e8f0 25%, #f1f5f9 40%, #e2e8f0 70%);
+			background-size: 220% 100%;
+			animation: skeleton-shimmer 1.2s linear infinite;
+		}
+		.skeleton-line.short { width: 46%; }
+		.skeleton-line.mid { width: 68%; }
+		@keyframes skeleton-shimmer { to { background-position: -220% 0; } }
+
+		/* === 深色模式 === */
+		body.dark {
+			--bg-page: #0b1220;
+			--bg-card: #172233;
+			--border-main: #314256;
+			--text-main: #e2e8f0;
+			--text-soft: #93a4bc;
+		}
+		body.dark .glass { box-shadow: 0 8px 20px rgba(2, 6, 23, 0.35); }
+		body.dark .input-field { background: #132033; color: #e2e8f0; }
+		body.dark .input-field::placeholder { color: #64748b; }
+		body.dark .sentence-row:hover { background: #1d2a3d; }
+		body.dark .sentence-text { color: #cbd5e1; }
+		body.dark .sentence-active .sentence-text { color: #f8fafc; }
+		body.dark .sentence-done { opacity: 0.28; }
+		body.dark .text-slate-400 { color: #7f91ab !important; }
+		body.dark .text-slate-500 { color: #90a0b8 !important; }
+		body.dark .text-slate-600 { color: #bcc8d8 !important; }
+		body.dark .text-slate-700 { color: #dbe4f0 !important; }
+		body.dark .border-slate-100, body.dark .border-slate-200, body.dark .border-slate-300 { border-color: #314256 !important; }
+		body.dark .divide-slate-100 > :not([hidden]) ~ :not([hidden]) { border-color: #314256 !important; }
+		body.dark .bg-slate-50, body.dark .bg-slate-100 { background: #1d2a3d !important; }
+		body.dark .bg-indigo-50 { background: rgba(99, 102, 241, 0.2) !important; }
+		body.dark .bg-blue-50 { background: rgba(59, 130, 246, 0.2) !important; }
+		body.dark .bg-green-50 { background: rgba(34, 197, 94, 0.2) !important; }
+		body.dark .bg-amber-50 { background: rgba(245, 158, 11, 0.2) !important; }
+		body.dark .bg-red-50, body.dark .bg-rose-50 { background: rgba(239, 68, 68, 0.2) !important; }
+		body.dark .text-indigo-500 { color: #a5b4fc !important; }
+		body.dark .text-blue-600 { color: #93c5fd !important; }
+		body.dark .text-red-500, body.dark .text-red-600 { color: #fca5a5 !important; }
+		body.dark .hover\:bg-slate-100:hover, body.dark .hover\:bg-slate-200:hover { background: #25354a !important; }
+		body.dark .toast div { background: #172233; border-color: #314256; color: #e2e8f0; }
+		body.dark .word-karaoke { background: linear-gradient(90deg, #93c5fd var(--word-fill, 0%), #64748b var(--word-fill, 0%)); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
+		body.dark .dict-popup, body.dark .player-bar { background: #172233; border-color: #314256; }
+		body.dark .duration-badge { background: #243247; color: #dbeafe; border-color: #334155; }
+		body.dark .article-card-short { background-image: linear-gradient(90deg, rgba(34, 197, 94, 0.2), transparent 36%); }
+		body.dark .article-card-long { background-image: linear-gradient(90deg, rgba(14, 165, 233, 0.2), transparent 36%); }
+		body.dark .state-icon { background: #253449; color: #a5b4fc; }
+		body.dark .skeleton-line { background: linear-gradient(90deg, #27384d 25%, #354861 40%, #27384d 70%); background-size: 220% 100%; }
+
+		@media (max-width: 640px) {
+			.main-content { padding-bottom: calc(5.4rem + env(safe-area-inset-bottom)); }
+			.bottom-nav .h-14 { height: 3.75rem; }
+		}
+
+		@media (prefers-reduced-motion: reduce) {
+			.spinner, .skeleton-line { animation: none; }
+		}
+	</style>
+	{% block head %}{% endblock %}
+</head>
+<body class="min-h-screen">
+	{% if current_user %}
+	<div class="max-w-lg mx-auto px-4 pt-2">
+		<div class="glass rounded-lg px-3 py-2 text-xs text-slate-500 flex items-center justify-between">
+			<span><i class="ri-user-line"></i> {{ current_user.username }}{% if current_user.role == 'admin' %}（管理员）{% endif %}</span>
+			<div class="flex items-center gap-3">
+				<a href="/sentence-bookmarks" class="text-indigo-500"><i class="ri-chat-quote-line"></i> 句子收藏</a>
+				{% if current_user.role == 'admin' %}
+				<a href="/admin/users" class="text-indigo-500"><i class="ri-shield-user-line"></i> 用户管理</a>
+				{% endif %}
+				<button onclick="logout()" class="text-red-500"><i class="ri-logout-box-r-line"></i> 退出</button>
+			</div>
+		</div>
+	</div>
+	{% endif %}
+	{% block content %}{% endblock %}
+
+	<!-- 底部导航 -->
+	<nav class="bottom-nav glass border-t border-slate-200">
+		<div class="flex justify-around items-center h-14 max-w-lg mx-auto">
+			<a href="/" class="flex flex-col items-center text-xs {% if request.url.path == '/' %}active{% else %}text-slate-400{% endif %}">
+				<i class="ri-book-2-line text-xl mb-0.5"></i>
+				<span>文章</span>
+			</a>
+			<a href="/add" class="flex flex-col items-center text-xs {% if request.url.path == '/add' %}active{% else %}text-slate-400{% endif %}">
+				<i class="ri-add-circle-line text-xl mb-0.5"></i>
+				<span>添加</span>
+			</a>
+			<a href="/wordbook" class="flex flex-col items-center text-xs {% if request.url.path == '/wordbook' %}active{% else %}text-slate-400{% endif %}">
+				<i class="ri-bookmark-line text-xl mb-0.5"></i>
+				<span>生词</span>
+			</a>
+			<a href="/stats" class="flex flex-col items-center text-xs {% if request.url.path == '/stats' %}active{% else %}text-slate-400{% endif %}">
+				<i class="ri-bar-chart-2-line text-xl mb-0.5"></i>
+				<span>统计</span>
+			</a>
+			{% if current_user and current_user.role == 'admin' %}
+			<a href="/admin/users" class="flex flex-col items-center text-xs {% if request.url.path == '/admin/users' %}active{% else %}text-slate-400{% endif %}">
+				<i class="ri-shield-user-line text-xl mb-0.5"></i>
+				<span>管理</span>
+			</a>
+			{% endif %}
+			<button onclick="toggleDarkMode()" class="flex flex-col items-center text-xs text-slate-400">
+				<i class="ri-moon-line text-xl mb-0.5"></i>
+				<span>主题</span>
+			</button>
+		</div>
+	</nav>
+
+	<!-- Toast 通知 -->
+	<div id="toast" class="toast hidden">
+		<div class="glass rounded-lg px-4 py-2 text-sm shadow-lg text-slate-700"></div>
+	</div>
+
+	<script>
+		// 深色模式
+		if(localStorage.getItem('darkMode')==='true') document.body.classList.add('dark');
+		function toggleDarkMode() {
+			document.body.classList.toggle('dark');
+			localStorage.setItem('darkMode', document.body.classList.contains('dark'));
+		}
+
+		function showToast(msg, duration = 2000) {
+			const toast = document.getElementById('toast');
+			toast.querySelector('div').textContent = msg;
+			toast.classList.remove('hidden');
+			setTimeout(() => toast.classList.add('hidden'), duration);
+		}
+
+		async function logout() {
+			try { await fetch('/api/auth/logout', { method: 'POST', headers: { 'Content-Type': 'application/json' } }); } catch(e) {}
+			window.location.href = '/login';
+		}
+
+		async function apiCall(url, options = {}) {
+			try {
+				const { headers = {}, ...rest } = options;
+				const resp = await fetch(url, {
+					...rest,
+					headers: { 'Content-Type': 'application/json', ...headers },
+				});
+				if (resp.status === 401) {
+					window.location.href = '/login';
+					return { success: false, message: '请先登录' };
+				}
+				if (resp.status === 403) {
+					showToast('权限不足');
+				}
+				try {
+					return await resp.json();
+				} catch (e) {
+					return { success: resp.ok };
+				}
+			} catch (e) {
+				showToast('网络错误: ' + e.message);
+				return { success: false };
+			}
+		}
+	</script>
+	{% block scripts %}{% endblock %}
+</body>
+</html>
